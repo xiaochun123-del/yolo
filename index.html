@@ -584,7 +584,7 @@
         // 加载模型
         async function loadModel() {
             try {
-                model = await YOLO.load('/models/yolo11n.onnx');
+                model = await YOLO.load('./models/yolo11n.onnx');
                 statusDot.classList.add('ready');
                 statusText.textContent = `模型已就绪 (${model.device.toUpperCase()})`;
                 deviceVal.textContent = model.device === 'webgpu' ? 'GPU' : 'CPU';
