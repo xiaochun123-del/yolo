@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>YOLO AI 视觉识别控制台</title>
+    <style>
+        :root {
+            --bg-dark: #0b1120;
+            --panel-bg: #111827;
+            --card-bg: #1e293b;
+            --border-color: #334155;
+            --accent: #38bdf8;
+            --accent-hover: #0ea5e9;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --text-main: #f1f5f9;
+            --text-muted: #94a3b8;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: radial-gradient(circle at top, #1e293b 0%, #0b1120 70%);
+            color: var(--text-main);
+            min-height: 100vh;
+            padding-bottom: 40px;
+        }
+
+        /* 顶部导航栏 */
+        header {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid var(--border-color);
+            padding: 16px 32px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .brand h1 {
+            font-size: 22px;
+            background: linear-gradient(90deg, #38bdf8, #818cf8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: 1px;
+        }
+
+        .brand span {
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        .status-badge {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: #1e293b;
+            border: 1px solid var(--border-color);
+            padding: 6px 14px;
+            border-radius: 999px;
+            font-size: 13px;
+        }
+
+        .dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: var(--warning);
+            box-shadow: 0 0 8px var(--warning);
+        }
+        .dot.ready {
+            background: var(--success);
+            box-shadow: 0 0 8px var(--success);
+        }
+        .dot.error {
+            background: var(--danger);
+            box-shadow: 0 0 8px var(--danger);
+        }
+
+        /* 主体网格布局 */
+        .workspace {
+            max-width: 1360px;
+            margin: 24px auto;
+            padding: 0 20px;
+            display: grid;
+            grid-template-columns: 1fr 360px;
+            gap: 20px;
+        }
+
+        @media (max-width: 1024px) {
+            .workspace { grid-template-columns: 1fr; }
+        }
+
+        /* 左侧视频舞台 */
+        .stage-card {
+            background: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+        }
+
+        .toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .btn-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        button {
+            background: var(--accent);
+            color: #0b1120;
+            border: none;
+            padding: 9px 16px;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        button:hover:not(:disabled) {
+            background: var(--accent-hover);
+            transform: translateY(-1px);
+        }
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-secondary {
+            background: #334155;
+            color: var(--text-main);
+        }
+        .btn-secondary:hover:not(:disabled) {
+            background: #475569;
+        }
+
+        .btn-danger {
+            background: var(--danger);
+            color: #fff;
+        }
+        .btn-danger:hover:not(:disabled) {
+            background: #dc2626;
+        }
+
+        .video-wrapper {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            background: #020617;
+            border-radius: 12px;
+            overflow: hidden;
+            border: 2px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: border-color 0.3s, box-shadow 0.3s;
+        }
+        .video-wrapper.active {
+            border-color: var(--accent);
+            box-shadow: 0 0 24px rgba(56, 189, 248, 0.25);
+        }
+        .video-wrapper.dragover {
+            border-color: var(--success);
+            background: rgba(16, 185, 129, 0.1);
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+        }
+
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            pointer-events: none;
+        }
+
+        .empty-tip {
+            position: absolute;
+            color: var(--text-muted);
+            text-align: center;
+            pointer-events: none;
+            font-size: 15px;
+            line-height: 1.8;
+        }
+
+        /* 右侧控制面板 */
+        .sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .panel-card {
+            background: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 18px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+        }
+
+        .panel-title {
+            font-size: 15px;
+            font-weight: 700;
+            margin-bottom: 14px;
+            color: #e2e8f0;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            border-left: 3px solid var(--accent);
+            padding-left: 10px;
+        }
+
+        /* 滑块控制 */
+        .slider-group {
+            margin-bottom: 16px;
+        }
+        .slider-label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+            color: var(--text-muted);
+            margin-bottom: 6px;
+        }
+        .slider-label strong {
+            color: var(--accent);
+            font-family: monospace;
+            font-size: 14px;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            accent-color: var(--accent);
+            cursor: pointer;
+        }
+
+        /* 场景快捷按钮 */
+        .preset-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+        .preset-btn {
+            background: #1e293b;
+            color: var(--text-muted);
+            border: 1px solid var(--border-color);
+            padding: 7px 10px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        .preset-btn.active {
+            background: rgba(56, 189, 248, 0.15);
+            color: var(--accent);
+            border-color: var(--accent);
+        }
+
+        /* 类别复选框 */
+        .class-list {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 8px;
+            max-height: 180px;
+            overflow-y: auto;
+            padding-right: 4px;
+        }
+        .class-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            color: #cbd5e1;
+            background: #1e293b;
+            padding: 6px 10px;
+            border-radius: 6px;
+            border: 1px solid transparent;
+            cursor: pointer;
+        }
+        .class-item:hover {
+            border-color: var(--border-color);
+        }
+        .class-item input {
+            accent-color: var(--accent);
+            cursor: pointer;
+        }
+
+        /* 统计面板 */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+        .stat-box {
+            background: #1e293b;
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 10px;
+            text-align: center;
+        }
+        .stat-value {
+            font-size: 20px;
+            font-weight: 700;
+            color: var(--accent);
+            font-family: monospace;
+        }
+        .stat-label {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        .detection-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            min-height: 28px;
+        }
+        .tag {
+            background: rgba(16, 185, 129, 0.15);
+            color: #34d399;
+            border: 1px solid rgba(16, 185, 129, 0.4);
+            padding: 3px 8px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-family: monospace;
+        }
+
+        .file-info {
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-top: 6px;
+            word-break: break-all;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="brand">
+            <h1>YOLO AI 视觉识别控制台</h1>
+            <span>目标检测 · 实时推理 · 多参数可调</span>
+        </div>
+        <div class="status-badge">
+            <div class="dot" id="statusDot"></div>
+            <span id="statusText">模型加载中…</span>
+        </div>
+    </header>
+
+    <div class="workspace">
+        <!-- 左侧主画面 -->
+        <div class="stage-card">
+            <div class="toolbar">
+                <div class="btn-group">
+                    <input type="file" id="videoFile" accept="video/*" style="display:none;">
+                    <button id="uploadBtn" class="btn-secondary">📁 选择本地视频</button>
+                    <button id="cameraBtn">📷 开启摄像头</button>
+                    <button id="stopBtn" class="btn-danger" style="display:none;">⏹ 关闭摄像头</button>
+                    <button id="pauseBtn" class="btn-secondary" disabled>⏸ 暂停</button>
+                    <button id="snapshotBtn" class="btn-secondary" disabled>📸 抓拍保存</button>
+                </div>
+            </div>
+
+            <div class="video-wrapper" id="videoWrapper">
+                <video id="video" autoplay muted playsinline></video>
+                <canvas id="canvas"></canvas>
+                <div class="empty-tip" id="emptyTip">
+                    点击「选择本地视频」或将视频文件拖拽到此处<br>
+                    （建议 30s ~ 1min 的 mp4 视频）
+                </div>
+            </div>
+
+            <div class="file-info" id="fileInfo">当前输入源：未选择</div>
+        </div>
+
+        <!-- 右侧控制与统计 -->
+        <div class="sidebar">
+            <!-- 模型参数 -->
+            <div class="panel-card">
+                <div class="panel-title">⚙️ 检测参数调节</div>
+                
+                <div class="slider-group">
+                    <div class="slider-label">
+                        <span>置信度阈值 (Confidence)</span>
+                        <strong id="confVal">0.40</strong>
+                    </div>
+                    <input type="range" id="confSlider" min="0.10" max="0.90" step="0.05" value="0.40">
+                </div>
+
+                <div class="slider-group" style="margin-bottom:0;">
+                    <div class="slider-label">
+                        <span>重叠过滤阈值 (IoU / NMS)</span>
+                        <strong id="iouVal">0.45</strong>
+                    </div>
+                    <input type="range" id="iouSlider" min="0.10" max="0.90" step="0.05" value="0.45">
+                </div>
+            </div>
+
+            <!-- 检测类型过滤 -->
+            <div class="panel-card">
+                <div class="panel-title">🎯 可选检测类型</div>
+                
+                <div class="preset-grid">
+                    <button class="preset-btn active" data-preset="all">全部常见类别</button>
+                    <button class="preset-btn" data-preset="person">仅人物</button>
+                    <button class="preset-btn" data-preset="vehicle">交通工具</button>
+                    <button class="preset-btn" data-preset="daily">校园/日常物品</button>
+                </div>
+
+                <div class="class-list" id="classList">
+                    <!-- JS 动态生成复选框 -->
+                </div>
+            </div>
+
+            <!-- 实时统计 -->
+            <div class="panel-card">
+                <div class="panel-title">📊 实时检测数据</div>
+                <div class="stats-grid">
+                    <div class="stat-box">
+                        <div class="stat-value" id="fpsVal">0</div>
+                        <div class="stat-label">FPS 帧率</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-value" id="countVal">0</div>
+                        <div class="stat-label">当前目标数</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-value" id="deviceVal">-</div>
+                        <div class="stat-label">推理设备</div>
+                    </div>
+                </div>
+                <div class="detection-tags" id="detectionTags">
+                    <span style="font-size:12px;color:#64748b;">暂无检测目标</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { YOLO, annotate } from 'https://esm.sh/@ultralytics/yolo';
+
+        // DOM 元素
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const statusDot = document.getElementById('statusDot');
+        const statusText = document.getElementById('statusText');
+        const videoWrapper = document.getElementById('videoWrapper');
+        const emptyTip = document.getElementById('emptyTip');
+        const fileInfo = document.getElementById('fileInfo');
+        const videoFile = document.getElementById('videoFile');
+        const uploadBtn = document.getElementById('uploadBtn');
+        const cameraBtn = document.getElementById('cameraBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const pauseBtn = document.getElementById('pauseBtn');
+        const snapshotBtn = document.getElementById('snapshotBtn');
+
+        const confSlider = document.getElementById('confSlider');
+        const iouSlider = document.getElementById('iouSlider');
+        const confVal = document.getElementById('confVal');
+        const iouVal = document.getElementById('iouVal');
+
+        const classListEl = document.getElementById('classList');
+        const presetBtns = document.querySelectorAll('.preset-btn');
+
+        const fpsVal = document.getElementById('fpsVal');
+        const countVal = document.getElementById('countVal');
+        const deviceVal = document.getElementById('deviceVal');
+        const detectionTags = document.getElementById('detectionTags');
+
+        // 状态变量
+        let model = null;
+        let stream = null;
+        let isDetecting = false;
+        let isPaused = false;
+        let detectionToken = 0; // 防并发/切换残留令牌
+        let lastFrameTime = performance.now();
+        let fpsCounter = 0;
+        let fpsTimer = performance.now();
+
+        // 参数配置
+        let confThreshold = 0.4;
+        let iouThreshold = 0.45;
+
+        // 类别定义（COCO 索引）
+        const CLASS_GROUPS = {
+            all: [0,1,2,3,5,7,14,15,16,17,18,19,24,25,26,28,39,41,56,57,58,60,62,63,64,67,73,74],
+            person: [0],
+            vehicle: [1,2,3,4,5,6,7,8],
+            daily: [24,25,26,28,39,41,56,57,58,62,63,64,67,73,74]
+        };
+
+        const CLASS_ITEMS = [
+            { id: 0, name: 'person (人)' },
+            { id: 1, name: 'bicycle (自行车)' },
+            { id: 2, name: 'car (汽车)' },
+            { id: 3, name: 'motorcycle (摩托)' },
+            { id: 5, name: 'bus (公交车)' },
+            { id: 7, name: 'truck (卡车)' },
+            { id: 14, name: 'bird (鸟)' },
+            { id: 15, name: 'cat (猫)' },
+            { id: 16, name: 'dog (狗)' },
+            { id: 24, name: 'backpack (背包)' },
+            { id: 25, name: 'umbrella (雨伞)' },
+            { id: 26, name: 'handbag (包)' },
+            { id: 39, name: 'bottle (瓶子)' },
+            { id: 41, name: 'cup (杯子)' },
+            { id: 56, name: 'chair (椅子)' },
+            { id: 58, name: 'potted plant (植物)' },
+            { id: 62, name: 'tv (电视/屏幕)' },
+            { id: 63, name: 'laptop (笔记本)' },
+            { id: 67, name: 'cell phone (手机)' },
+            { id: 73, name: 'book (书本)' }
+        ];
+
+        let selectedClassIds = new Set(CLASS_GROUPS.all);
+
+        // 初始化类别复选框
+        function initClassUI() {
+            classListEl.innerHTML = '';
+            CLASS_ITEMS.forEach(item => {
+                const label = document.createElement('label');
+                label.className = 'class-item';
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.value = item.id;
+                cb.checked = selectedClassIds.has(item.id);
+                cb.addEventListener('change', () => {
+                    if (cb.checked) selectedClassIds.add(item.id);
+                    else selectedClassIds.delete(item.id);
+                    clearPresetActive();
+                });
+                label.appendChild(cb);
+                label.appendChild(document.createTextNode(item.name));
+                classListEl.appendChild(label);
+            });
+        }
+
+        function clearPresetActive() {
+            presetBtns.forEach(b => b.classList.remove('active'));
+        }
+
+        function updateCheckboxesFromSet() {
+            classListEl.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+                cb.checked = selectedClassIds.has(Number(cb.value));
+            });
+        }
+
+        // 预设按钮点击
+        presetBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                clearPresetActive();
+                btn.classList.add('active');
+                const preset = btn.dataset.preset;
+                selectedClassIds = new Set(CLASS_GROUPS[preset]);
+                updateCheckboxesFromSet();
+            });
+        });
+
+        initClassUI();
+
+        // 加载模型
+        async function loadModel() {
+            try {
+                model = await YOLO.load('/models/yolo11n.onnx');
+                statusDot.classList.add('ready');
+                statusText.textContent = `模型已就绪 (${model.device.toUpperCase()})`;
+                deviceVal.textContent = model.device === 'webgpu' ? 'GPU' : 'CPU';
+            } catch (err) {
+                statusDot.classList.add('error');
+                statusText.textContent = '模型加载失败';
+                deviceVal.textContent = 'ERR';
+                console.error('模型加载失败:', err);
+            }
+        }
+        loadModel();
+
+        // 滑块事件
+        confSlider.addEventListener('input', () => {
+            confThreshold = parseFloat(confSlider.value);
+            confVal.textContent = confThreshold.toFixed(2);
+        });
+
+        iouSlider.addEventListener('input', () => {
+            iouThreshold = parseFloat(iouSlider.value);
+            iouVal.textContent = iouThreshold.toFixed(2);
+        });
+
+        // 安全提取检测结果用于统计展示
+        function extractDetections(results) {
+            let arr = [];
+            if (!results) return arr;
+            if (Array.isArray(results)) {
+                arr = results;
+            } else if (Array.isArray(results.boxes)) {
+                arr = results.boxes;
+            } else if (Array.isArray(results.detections)) {
+                arr = results.detections;
+            }
+
+            const list = [];
+            for (const item of arr) {
+                const score = item.score ?? item.conf ?? item.confidence ?? 0;
+                let cls = item.class ?? item.label ?? item.name ?? 'object';
+                const clsId = item.classId ?? item.class_id ?? item.id;
+
+                // 二次兜底类别过滤
+                if (clsId !== undefined && selectedClassIds.size > 0 && !selectedClassIds.has(Number(clsId))) {
+                    continue;
+                }
+                if (score < confThreshold) continue;
+                list.push({ class: cls, score });
+            }
+            return list;
+        }
+
+        // 更新右侧统计 UI
+        function updateStatsUI(detections) {
+            countVal.textContent = detections.length;
+
+            // 统计类别数量
+            const counts = {};
+            detections.forEach(d => {
+                counts[d.class] = (counts[d.class] || 0) + 1;
+            });
+
+            detectionTags.innerHTML = '';
+            const entries = Object.entries(counts);
+            if (entries.length === 0) {
+                detectionTags.innerHTML = '<span style="font-size:12px;color:#64748b;">暂无检测目标</span>';
+            } else {
+                entries.forEach(([cls, cnt]) => {
+                    const span = document.createElement('span');
+                    span.className = 'tag';
+                    span.textContent = `${cls} × ${cnt}`;
+                    detectionTags.appendChild(span);
+                });
+            }
+        }
+
+        // 核心检测循环
+        async function detectFrame(token) {
+            if (!model || token !== detectionToken) return;
+
+            // 视频源结束或暂停
+            if (!isPaused && (video.paused || video.ended)) {
+                isDetecting = false;
+                videoWrapper.classList.remove('active');
+                return;
+            }
+
+            if (!isPaused) {
+                try {
+                    const classArray = selectedClassIds.size > 0
+                        ? Array.from(selectedClassIds)
+                        : undefined;
+
+                    // 传入阈值和类别参数
+                    const results = await model.predict(video, {
+                        conf: confThreshold,
+                        iou: iouThreshold,
+                        classes: classArray
+                    });
+
+                    // 异步返回后再次检查令牌，防止切换源时画错画面
+                    if (token !== detectionToken) return;
+
+                    // 绘制框和标签
+                    await annotate(canvas, video, results);
+
+                    // 统计
+                    const detections = extractDetections(results);
+                    updateStatsUI(detections);
+
+                    // FPS 计算
+                    fpsCounter++;
+                    const now = performance.now();
+                    if (now - fpsTimer >= 1000) {
+                        fpsVal.textContent = fpsCounter;
+                        fpsCounter = 0;
+                        fpsTimer = now;
+                    }
+                } catch (err) {
+                    console.error('帧检测异常:', err);
+                }
+            }
+
+            if (isDetecting && token === detectionToken) {
+                requestAnimationFrame(() => detectFrame(token));
+            }
+        }
+
+        // 重置并启动检测
+        function startDetection() {
+            detectionToken++; // 使旧循环失效
+            const currentToken = detectionToken;
+            isDetecting = true;
+            isPaused = false;
+            pauseBtn.disabled = false;
+            pauseBtn.textContent = '⏸ 暂停';
+            snapshotBtn.disabled = false;
+            videoWrapper.classList.add('active');
+            emptyTip.style.display = 'none';
+
+            // 同步画布尺寸
+            if (video.videoWidth && video.videoHeight) {
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+            }
+            detectFrame(currentToken);
+        }
+
+        // 停止所有输入源
+        function stopAllSources() {
+            detectionToken++;
+            isDetecting = false;
+            videoWrapper.classList.remove('active');
+            stopCameraStream();
+            video.pause();
+            video.srcObject = null;
+            video.removeAttribute('src');
+            video.load();
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            updateStatsUI([]);
+            fpsVal.textContent = '0';
+        }
+
+        function stopCameraStream() {
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+                stream = null;
+            }
+        }
+
+        // 上传本地视频
+        uploadBtn.addEventListener('click', () => videoFile.click());
+
+        videoFile.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            if (!file.type.startsWith('video/')) {
+                alert('请选择视频文件！');
+                return;
+            }
+            loadLocalVideo(file);
+            videoFile.value = ''; // 允许重复选同一个文件
+        });
+
+        function loadLocalVideo(file) {
+            stopCameraStream();
+            stopBtn.style.display = 'none';
+            cameraBtn.style.display = 'inline-block';
+
+            detectionToken++;
+            isDetecting = false;
+
+            fileInfo.textContent = `当前输入源：${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MB)`;
+            emptyTip.style.display = 'none';
+
+            const url = URL.createObjectURL(file);
+            video.srcObject = null;
+            video.src = url;
+            video.play().catch(err => console.warn('自动播放被拦截:', err));
+
+            video.onloadeddata = () => {
+                startDetection();
+            };
+        }
+
+        // 拖拽上传
+        videoWrapper.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            videoWrapper.classList.add('dragover');
+        });
+        videoWrapper.addEventListener('dragleave', () => {
+            videoWrapper.classList.remove('dragover');
+        });
+        videoWrapper.addEventListener('drop', (e) => {
+            e.preventDefault();
+            videoWrapper.classList.remove('dragover');
+            const file = e.dataTransfer.files[0];
+            if (file && file.type.startsWith('video/')) {
+                loadLocalVideo(file);
+            } else {
+                alert('请拖入视频文件！');
+            }
+        });
+
+        // 开启摄像头
+        cameraBtn.addEventListener('click', async () => {
+            try {
+                stopAllSources();
+                stream = await navigator.mediaDevices.getUserMedia({
+                    video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+                    audio: false
+                });
+
+                cameraBtn.style.display = 'none';
+                stopBtn.style.display = 'inline-block';
+                fileInfo.textContent = '当前输入源：本地摄像头实时画面';
+                emptyTip.style.display = 'none';
+
+                video.srcObject = stream;
+                await video.play();
+
+                const onReady = () => {
+                    startDetection();
+                };
+                if (video.readyState >= 2) onReady();
+                else video.onloadeddata = onReady;
+            } catch (err) {
+                alert('无法访问摄像头：' + err.message);
+            }
+        });
+
+        // 关闭摄像头
+        stopBtn.addEventListener('click', () => {
+            stopAllSources();
+            stopBtn.style.display = 'none';
+            cameraBtn.style.display = 'inline-block';
+            fileInfo.textContent = '当前输入源：未选择';
+            pauseBtn.disabled = true;
+            snapshotBtn.disabled = true;
+            emptyTip.style.display = 'block';
+        });
+
+        // 暂停/继续
+        pauseBtn.addEventListener('click', () => {
+            isPaused = !isPaused;
+            if (isPaused) {
+                pauseBtn.textContent = '▶ 继续';
+            } else {
+                pauseBtn.textContent = '⏸ 暂停';
+            }
+        });
+
+        // 抓拍保存（把当前 video + canvas 合成保存 PNG）
+        snapshotBtn.addEventListener('click', () => {
+            if (!video.videoWidth) return;
+            const offCanvas = document.createElement('canvas');
+            offCanvas.width = video.videoWidth;
+            offCanvas.height = video.videoHeight;
+            const ctx = offCanvas.getContext('2d');
+
+            ctx.drawImage(video, 0, 0, offCanvas.width, offCanvas.height);
+            ctx.drawImage(canvas, 0, 0, offCanvas.width, offCanvas.height);
+
+            const link = document.createElement('a');
+            link.download = `yolo-snapshot-${Date.now()}.png`;
+            link.href = offCanvas.toDataURL('image/png');
+            link.click();
+        });
+    </script>
+</body>
+</html>
